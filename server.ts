@@ -607,7 +607,7 @@ app.post('/api/host/sync', requireAuth, async (req: AuthRequest, res) => {
     res.json({ user });
   } catch (error) {
     console.error('Account sync error:', error);
-    res.status(500).json({ error: 'Failed to sync account.' });
+    res.status(503).json({ error: 'Account sync is temporarily unavailable. Please try again.' });
   }
 });
 

@@ -57,32 +57,39 @@ export async function getOrCreateUser(
   email: string,
   requestedRole?: UserRole,
 ) {
-  try {
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanName = name.trim() || cleanEmail.split('@')[0] || 'User';
-    const existing = await db.select().from(users).where(eq(users.uid, uid)).limit(1);
-    if (existing.length > 0) {
-      const updated = await db
-        .update(users)
-        .set({ email: cleanEmail })
-        .where(eq(users.uid, uid))
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      const cleanName = name.trim() || cleanEmail.split('@')[0] || 'User';
+      const existing = await db.select().from(users).where(eq(users.uid, uid)).limit(1);
+      if (existing.length > 0) {
+        const updated = await db
+          .update(users)
+          .set({ name: cleanName, email: cleanEmail })
+          .where(eq(users.uid, uid))
+          .returning();
+        return updated[0];
+      }
+      const initialRole: UserRole = requestedRole === 'student' ? 'student' : 'host';
+      const inserted = await db
+        .insert(users)
+        .values({ uid, name: cleanName, email: cleanEmail, role: initialRole })
+        .onConflictDoUpdate({
+          target: users.uid,
+          set: { name: cleanName, email: cleanEmail },
+        })
         .returning();
-      return updated[0];
+      return inserted[0];
+    } catch (error) {
+      lastError = error;
+      if (attempt === 1) {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
     }
-    const initialRole: UserRole = requestedRole === 'student' ? 'student' : 'host';
-    const inserted = await db
-      .insert(users)
-      .values({ uid, name: cleanName, email: cleanEmail, role: initialRole })
-      .onConflictDoUpdate({
-        target: users.uid,
-        set: { email: cleanEmail },
-      })
-      .returning();
-    return inserted[0];
-  } catch (error) {
-    console.error('Database user upsert failed:', error);
-    throw new Error('Failed to synchronize account.', { cause: error });
   }
+  console.error('Database user upsert failed:', lastError);
+  throw new Error('Failed to synchronize account.', { cause: lastError });
 }
 
 export async function updateUserProfile(uid: string, patch: { name?: string; role?: UserRole }) {
