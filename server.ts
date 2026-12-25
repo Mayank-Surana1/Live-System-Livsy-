@@ -63,7 +63,7 @@ const MAX_STRIKES = 3;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const app = express();
+export const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '1mb' }));
 
@@ -188,30 +188,35 @@ function broadcastSessionUpdate(
 }
 
 // 25-second ping/pong heartbeat to prune stale WebSocket connections
-const wsHeartbeat = setInterval(() => {
-  for (const [code, room] of sessionRooms.entries()) {
-    for (const client of room) {
-      if (!client.isAlive) {
-        room.delete(client);
-        client.ws.terminate();
-        continue;
-      }
-      client.isAlive = false;
-      try {
-        client.ws.ping();
-      } catch {
-        room.delete(client);
-      }
-    }
-    if (room.size === 0) {
-      sessionRooms.delete(code);
-    }
-  }
-}, 25_000);
+const wsHeartbeat =
+  process.env.VERCEL !== '1'
+    ? setInterval(() => {
+        for (const [code, room] of sessionRooms.entries()) {
+          for (const client of room) {
+            if (!client.isAlive) {
+              room.delete(client);
+              client.ws.terminate();
+              continue;
+            }
+            client.isAlive = false;
+            try {
+              client.ws.ping();
+            } catch {
+              room.delete(client);
+            }
+          }
+          if (room.size === 0) {
+            sessionRooms.delete(code);
+          }
+        }
+      }, 25_000)
+    : null;
 
-wss.on('close', () => {
-  clearInterval(wsHeartbeat);
-});
+if (wsHeartbeat) {
+  wss.on('close', () => {
+    clearInterval(wsHeartbeat);
+  });
+}
 
 wss.on('connection', (ws) => {
   let authed = false;
@@ -3257,7 +3262,13 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+const isDirectRun =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === __filename;
+
+if (isDirectRun) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
