@@ -1,0 +1,6 @@
+{
+  "name": "StagePulse",
+  "description": "Real-time audience engagement platform for live polls, anonymous Q&A, interactive quizzes, and AI-powered session insights.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
